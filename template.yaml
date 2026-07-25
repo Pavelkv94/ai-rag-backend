@@ -1,0 +1,59 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+
+Description: Serverless RAG backend
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures:
+      - arm64
+    Timeout: 30
+    MemorySize: 512
+
+Resources:
+  AskFunction:
+    Type: AWS::Serverless::Function
+
+    Properties:
+      FunctionName: ai-rag-ask-dev
+      CodeUri: .
+      Handler: src/ask/handler.handler
+
+      Environment:
+        Variables:
+          NODE_OPTIONS: "--enable-source-maps"
+          APP_ENV: "dev"
+          AWS_REGION_NAME: "eu-central-1"
+
+      Events:
+        AskApi:
+          Type: HttpApi
+          Properties:
+            Path: /ask
+            Method: POST
+
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - src/ask/handler.ts
+        Format: esm
+        Target: es2022
+        Minify: false
+        Sourcemap: true
+        OutExtension:
+          - .js=.mjs
+
+Outputs:
+  AskApiUrl:
+    Description: Ask endpoint
+    Value:
+      Fn::Sub: "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/ask"
+
+  AskFunctionArn:
+    Description: Ask Lambda ARN
+    Value:
+      Fn::GetAtt:
+        - AskFunction
+        - Arn

@@ -1,0 +1,30 @@
+{
+  "name": "ai-rag-backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "sam build",
+    "validate": "sam validate --lint",
+    "deploy": "sam deploy",
+    "local:ask": "sam local invoke AskFunction --event events/ask.json"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@aws-sdk/client-bedrock-agent-runtime": "^3.1095.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1095.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.162",
+    "@types/node": "^26.1.1",
+    "esbuild": "^0.28.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  }
+}
