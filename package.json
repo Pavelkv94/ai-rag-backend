@@ -18,12 +18,12 @@
   "type": "commonjs",
   "dependencies": {
     "@aws-sdk/client-bedrock-agent-runtime": "^3.1095.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.1095.0"
+    "@aws-sdk/client-bedrock-runtime": "^3.1095.0",
+    "esbuild": "^0.28.1"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.162",
     "@types/node": "^26.1.1",
-    "esbuild": "^0.28.1",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   }

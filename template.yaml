@@ -1,66 +1,238 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 
-Description: Serverless RAG backend
+Description: AI RAG backend using Amazon Bedrock Knowledge Base and Claude
+
+Parameters:
+  KnowledgeBaseId:
+    Type: String
+    Default: MXIFXGUDMM
+    Description: Amazon Bedrock Knowledge Base ID
+
+  BedrockModelId:
+    Type: String
+    Default: eu.anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: Inference profile ID passed to the Converse API at runtime
+
+  # Cross-region inference requires granting InvokeModel both on the inference
+  # profile and on the underlying foundation model. CloudFormation cannot strip
+  # the geo prefix from BedrockModelId, so the base ID is a separate parameter.
+  BedrockFoundationModelId:
+    Type: String
+    Default: anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: Base model ID behind BedrockModelId, used only for IAM scoping
+
+  AppEnvironment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - production
+    Description: Application environment
+
+  LogRetentionInDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653]
+    Description: CloudWatch Logs retention for the Ask function
+
+  ApiThrottleRateLimit:
+    Type: Number
+    Default: 5
+    Description: Steady-state request rate per second allowed on the API
+
+  ApiThrottleBurstLimit:
+    Type: Number
+    Default: 10
+    Description: Maximum concurrent request burst allowed on the API
+
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 10
+    Description: Monthly account cost budget in USD
+
+  BudgetAlertEmail:
+    Type: String
+    Default: ""
+    Description: Email for budget alerts. Leave empty to skip creating the budget.
+
+Conditions:
+  HasBudgetAlertEmail: !Not [!Equals [!Ref BudgetAlertEmail, ""]]
 
 Globals:
   Function:
     Runtime: nodejs22.x
+
     Architectures:
       - arm64
-    Timeout: 30
-    MemorySize: 512
 
-Environment:
-  Variables:
-    NODE_OPTIONS: "--enable-source-maps"
-    APP_ENV: "dev"
-    KNOWLEDGE_BASE_ID: "MXIFXGUDMM"
-    MODEL_ID: "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+    MemorySize: 512
+    Timeout: 30
+
+    Tracing: Active
+
+    Environment:
+      Variables:
+        NODE_OPTIONS: "--enable-source-maps"
+        APP_ENV: !Ref AppEnvironment
+        KNOWLEDGE_BASE_ID: !Ref KnowledgeBaseId
+        MODEL_ID: !Ref BedrockModelId
 
 Resources:
+  AskApi:
+    Type: AWS::Serverless::HttpApi
+
+    Properties:
+      # Each environment is a separate stack with its own API ID, so a named
+      # stage would only add a redundant path segment.
+      StageName: $default
+
+      Auth:
+        EnableIamAuthorizer: true
+        DefaultAuthorizer: AWS_IAM
+
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref ApiThrottleRateLimit
+        ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
+        DetailedMetricsEnabled: true
+
+  # Declared explicitly so retention is managed by the stack. Without this the
+  # implicitly created group keeps logs forever.
+  AskFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/ai-rag-ask-${AppEnvironment}"
+      RetentionInDays: !Ref LogRetentionInDays
+
   AskFunction:
     Type: AWS::Serverless::Function
 
     Properties:
-      FunctionName: ai-rag-ask-dev
-      CodeUri: .
-      Handler: src/ask/handler.handler
+      FunctionName: !Sub "ai-rag-ask-${AppEnvironment}"
 
-      Environment:
-        Variables:
-          NODE_OPTIONS: "--enable-source-maps"
-          APP_ENV: "dev"
-          AWS_REGION_NAME: "eu-central-1"
+      Description: Retrieves knowledge base context and generates an answer with Claude
+
+      CodeUri: .
+
+      Handler: handler.handler
+
+      LoggingConfig:
+        LogGroup: !Ref AskFunctionLogGroup
+
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+        - Statement:
+            - Sid: RetrieveFromManagedKnowledgeBase
+              Effect: Allow
+              Action:
+                - bedrock:Retrieve
+              Resource:
+                - !Sub
+                  - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KbId}"
+                  - KbId: !Ref KnowledgeBaseId
+
+            - Sid: InvokeInferenceProfile
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub
+                  - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ProfileId}"
+                  - ProfileId: !Ref BedrockModelId
+
+            # The profile fans out to several regions, so the region is wildcarded
+            # here and access is instead constrained to our own profile.
+            - Sid: InvokeFoundationModelThroughProfile
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub
+                  - "arn:${AWS::Partition}:bedrock:*::foundation-model/${ModelId}"
+                  - ModelId: !Ref BedrockFoundationModelId
+              Condition:
+                StringEquals:
+                  bedrock:InferenceProfileArn: !Sub
+                    - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ProfileId}"
+                    - ProfileId: !Ref BedrockModelId
 
       Events:
         AskApi:
           Type: HttpApi
           Properties:
+            ApiId: !Ref AskApi
             Path: /ask
             Method: POST
 
     Metadata:
       BuildMethod: esbuild
+
       BuildProperties:
         EntryPoints:
           - src/ask/handler.ts
-        Format: esm
+
+        Format: cjs
+        Platform: node
         Target: es2022
+
         Minify: false
         Sourcemap: true
-        OutExtension:
-          - .js=.mjs
+
+  # Account-wide safety net: throttling caps request rate, this caps spend.
+  CostBudget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudgetAlertEmail
+
+    Properties:
+      Budget:
+        BudgetName: !Sub "ai-rag-backend-${AppEnvironment}"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetAlertEmail
+
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetAlertEmail
 
 Outputs:
   AskApiUrl:
-    Description: Ask endpoint
+    Description: URL for the POST /ask endpoint. Requires SigV4-signed requests.
     Value:
-      Fn::Sub: "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/ask"
+      !Sub "https://${AskApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/ask"
+
+  AskFunctionName:
+    Description: Ask Lambda function name
+    Value: !Ref AskFunction
 
   AskFunctionArn:
-    Description: Ask Lambda ARN
-    Value:
-      Fn::GetAtt:
-        - AskFunction
-        - Arn
+    Description: Ask Lambda function ARN
+    Value: !GetAtt AskFunction.Arn
+
+  HttpApiId:
+    Description: HTTP API Gateway ID
+    Value: !Ref AskApi
+
+  AskFunctionLogGroupName:
+    Description: CloudWatch Logs group for the Ask function
+    Value: !Ref AskFunctionLogGroup

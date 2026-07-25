@@ -1,29 +1,29 @@
 {
-    "version": "2.0",
+  "version": "2.0",
+  "routeKey": "POST /ask",
+  "rawPath": "/ask",
+  "rawQueryString": "",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "local",
+    "domainName": "localhost",
+    "domainPrefix": "localhost",
+    "http": {
+      "method": "POST",
+      "path": "/ask",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "127.0.0.1",
+      "userAgent": "local-test"
+    },
+    "requestId": "local-request",
     "routeKey": "POST /ask",
-    "rawPath": "/ask",
-    "rawQueryString": "",
-    "headers": {
-      "content-type": "application/json"
-    },
-    "requestContext": {
-      "accountId": "123456789012",
-      "apiId": "local",
-      "domainName": "localhost",
-      "domainPrefix": "localhost",
-      "http": {
-        "method": "POST",
-        "path": "/ask",
-        "protocol": "HTTP/1.1",
-        "sourceIp": "127.0.0.1",
-        "userAgent": "local-test"
-      },
-      "requestId": "local-request",
-      "routeKey": "POST /ask",
-      "stage": "$default",
-      "time": "25/Jul/2026:12:00:00 +0000",
-      "timeEpoch": 1784980800000
-    },
-    "body": "{\"question\":\"О чем документ?\"}",
-    "isBase64Encoded": false
-  }
+    "stage": "$default",
+    "time": "25/Jul/2026:12:00:00 +0000",
+    "timeEpoch": 1784980800000
+  },
+  "body": "{\"question\":\"О чем говорится в загруженных документах?\"}",
+  "isBase64Encoded": false
+}
