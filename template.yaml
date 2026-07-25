@@ -11,6 +11,13 @@ Globals:
     Timeout: 30
     MemorySize: 512
 
+Environment:
+  Variables:
+    NODE_OPTIONS: "--enable-source-maps"
+    APP_ENV: "dev"
+    KNOWLEDGE_BASE_ID: "MXIFXGUDMM"
+    MODEL_ID: "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+
 Resources:
   AskFunction:
     Type: AWS::Serverless::Function
