@@ -17,7 +17,7 @@ RAG-оркестрация ручная (два вызова: `Retrieve` → `Co
 | Retrieval | Bedrock Agent Runtime — `RetrieveCommand` |
 | Генерация | Bedrock Runtime — `ConverseCommand` |
 | Модель по умолчанию | `eu.anthropic.claude-haiku-4-5-20251001-v1:0` (EU cross-region inference profile) |
-| Тесты | Vitest (каталог `tests/` пока пуст) |
+| Тесты | Vitest, юнит-тесты в `tests/` (SDK-клиенты замоканы), CI на GitHub Actions |
 | Трейсинг | AWS X-Ray (`Tracing: Active`) |
 
 ### Зависимости
@@ -58,7 +58,8 @@ Dev: `typescript`, `vitest`, `@types/node`, `@types/aws-lambda`.
 │   │   └── prompts.ts       # системный промпт
 │   ├── config/env.ts        # чтение и проверка переменных окружения
 │   └── http/                # пусто — зарезервировано под HTTP-хелперы
-└── tests/                   # пусто
+├── tests/                   # юнит-тесты Vitest (без обращений к AWS)
+└── vitest.config.ts         # тестовые переменные окружения для src/config/env.ts
 ```
 
 ---
@@ -354,7 +355,7 @@ npm install -q --no-audit --no-save --unsafe-perm --omit=dev
 
 Сознательно не реализовано на данном этапе:
 
-- **Тесты** — `tests/` пуст, Vitest настроен, но конфига и тестов нет.
+- **Интеграционные тесты** — юнит-тесты покрывают валидацию, хендлер, сервис и Bedrock-слой с замоканными клиентами; прогона против реальных Bedrock/Knowledge Base в CI нет.
 - **CI/CD** — нет workflow для `typecheck` / `test` / `sam validate` и деплоя через OIDC-роль.
 - **Алармы CloudWatch** — метрики собираются (`DetailedMetricsEnabled`, X-Ray), но уведомлений по `Errors`, `Throttles` и `Duration` нет.
 - **CORS** — не настроен, вызов из браузера напрямую не предполагается.
