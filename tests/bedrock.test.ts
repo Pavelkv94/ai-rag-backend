@@ -53,6 +53,34 @@ describe("retrieveFromKnowledgeBase", () => {
     ]);
   });
 
+  it.each([
+    ["CONFLUENCE", { confluenceLocation: { url: "https://wiki.example.com/page" } }, "https://wiki.example.com/page"],
+    ["SHAREPOINT", { sharePointLocation: { url: "https://sp.example.com/doc" } }, "https://sp.example.com/doc"],
+    ["SALESFORCE", { salesforceLocation: { url: "https://sf.example.com/kb" } }, "https://sf.example.com/kb"],
+    ["ONEDRIVE", { oneDriveLocation: { url: "https://onedrive.example.com/f" } }, "https://onedrive.example.com/f"],
+    ["GOOGLEDRIVE", { googleDriveLocation: { url: "https://drive.example.com/f" } }, "https://drive.example.com/f"],
+    ["KENDRA", { kendraDocumentLocation: { uri: "https://kendra.example.com/d" } }, "https://kendra.example.com/d"],
+    ["CUSTOM", { customDocumentLocation: { id: "doc-42" } }, "doc-42"],
+  ])("maps %s locations to a source", async (type, location, expected) => {
+    mocks.agentSend.mockResolvedValue({ retrievalResults: [{ content: { text: "t" }, location: { type, ...location } }] });
+
+    expect((await retrieveFromKnowledgeBase("q"))[0]?.sourceUri).toBe(expected);
+  });
+
+  it("falls back to the source URI in the chunk metadata", async () => {
+    mocks.agentSend.mockResolvedValue({
+      retrievalResults: [
+        { content: { text: "t" }, metadata: { "x-amz-bedrock-kb-source-uri": "s3://bucket/from-metadata.pdf" } },
+        { content: { text: "t" }, location: { type: "SQL", sqlLocation: { query: "SELECT 1" } }, metadata: { other: "x" } },
+      ],
+    });
+
+    const chunks = await retrieveFromKnowledgeBase("q");
+
+    expect(chunks[0]?.sourceUri).toBe("s3://bucket/from-metadata.pdf");
+    expect(chunks[1]).toEqual({ text: "t" });
+  });
+
   it("returns an empty list when nothing was retrieved", async () => {
     mocks.agentSend.mockResolvedValue({});
     expect(await retrieveFromKnowledgeBase("q")).toEqual([]);
