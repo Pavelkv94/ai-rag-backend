@@ -37,4 +37,16 @@ describe("parseAskRequest", () => {
     const question = ` ${"a".repeat(2_000)} `;
     expect(() => parseAskRequest(withBody(JSON.stringify({ question })))).not.toThrow();
   });
+
+  it("decodes a base64-encoded body", () => {
+    const body = Buffer.from(JSON.stringify({ question: "Что такое RAG?" }), "utf8").toString("base64");
+
+    expect(parseAskRequest(apiEvent({ body, isBase64Encoded: true }))).toEqual({ question: "Что такое RAG?" });
+  });
+
+  it("rejects a base64 body that does not contain JSON", () => {
+    const body = Buffer.from("question=hi", "utf8").toString("base64");
+
+    expect(() => parseAskRequest(apiEvent({ body, isBase64Encoded: true }))).toThrow("Request body must be valid JSON");
+  });
 });

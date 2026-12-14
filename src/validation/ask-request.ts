@@ -21,10 +21,16 @@ export function parseAskRequest(
     throw new ValidationError("Request body is required");
   }
 
+  // HTTP API passes the body base64-encoded when it treats the payload as
+  // binary (for example, a request sent without a JSON content type).
+  const rawBody = event.isBase64Encoded
+    ? Buffer.from(event.body, "base64").toString("utf8")
+    : event.body;
+
   let body: unknown;
 
   try {
-    body = JSON.parse(event.body);
+    body = JSON.parse(rawBody);
   } catch {
     throw new ValidationError("Request body must be valid JSON");
   }
