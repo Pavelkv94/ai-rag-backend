@@ -61,4 +61,34 @@ describe("handler", () => {
     expect(logged).toContain('"questionLength":19');
     expect(logged).not.toContain("my private question");
   });
+
+  const awsError = (name: string) => Object.assign(new Error(`${name} from Bedrock`), { name });
+
+  it.each([
+    ["ThrottlingException", 429, "UPSTREAM_THROTTLED"],
+    ["ServiceQuotaExceededException", 429, "UPSTREAM_THROTTLED"],
+    ["ServiceUnavailableException", 503, "UPSTREAM_UNAVAILABLE"],
+    ["ModelNotReadyException", 503, "UPSTREAM_UNAVAILABLE"],
+    ["ModelTimeoutException", 503, "UPSTREAM_UNAVAILABLE"],
+  ])("maps %s to a retryable %i", async (name, statusCode, code) => {
+    mocks.askQuestion.mockRejectedValue(awsError(name));
+
+    const result = await call(JSON.stringify({ question: "q" }));
+
+    expect(result.statusCode).toBe(statusCode);
+    expect(JSON.parse(result.body)).toMatchObject({ error: code, requestId: "req-123" });
+    expect(result.body).not.toContain("from Bedrock");
+  });
+
+  it.each(["AccessDeniedException", "ValidationException", "ResourceNotFoundException"])(
+    "keeps %s as a generic 500",
+    async (name) => {
+      mocks.askQuestion.mockRejectedValue(awsError(name));
+
+      const result = await call(JSON.stringify({ question: "q" }));
+
+      expect(result.statusCode).toBe(500);
+      expect(JSON.parse(result.body).error).toBe("INTERNAL_ERROR");
+    },
+  );
 });
