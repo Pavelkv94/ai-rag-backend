@@ -10,6 +10,7 @@ import {
 } from "../validation/ask-request.js";
 
 import { askQuestion } from "../services/ask-service.js";
+import { classifyUpstreamError } from "../http/upstream-errors.js";
 
 export async function handler(
   event: APIGatewayProxyEventV2,
@@ -58,6 +59,16 @@ export async function handler(
       return jsonResponse(error.statusCode, {
         error: error.code,
         message: error.message,
+        requestId: context.awsRequestId,
+      });
+    }
+
+    const upstream = classifyUpstreamError(error);
+
+    if (upstream) {
+      return jsonResponse(upstream.statusCode, {
+        error: upstream.code,
+        message: upstream.message,
         requestId: context.awsRequestId,
       });
     }

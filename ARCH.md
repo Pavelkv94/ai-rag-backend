@@ -221,7 +221,9 @@ curl -X POST "$ASK_API_URL" \
 | 400 | `{ error: "VALIDATION_ERROR", message, requestId }` | любое нарушение правил валидации; `message` содержит конкретную причину |
 | 403 | ответ API Gateway | запрос не подписан или у вызывающего нет `execute-api:Invoke` |
 | 429 | ответ API Gateway | превышен троттлинг стейджа |
-| 500 | `{ error: "INTERNAL_ERROR", message: "Unable to process the request", requestId }` | всё остальное: ошибки AWS SDK, пустой ответ модели, отсутствующая переменная окружения |
+| 429 | `{ error: "UPSTREAM_THROTTLED", message, requestId }` | Bedrock вернул `ThrottlingException` или `ServiceQuotaExceededException`; запрос можно повторить позже |
+| 503 | `{ error: "UPSTREAM_UNAVAILABLE", message, requestId }` | Bedrock вернул `ServiceUnavailableException`, `ModelNotReadyException` или `ModelTimeoutException` |
+| 500 | `{ error: "INTERNAL_ERROR", message: "Unable to process the request", requestId }` | всё остальное: прочие ошибки AWS SDK (например, `AccessDeniedException`), пустой ответ модели, отсутствующая переменная окружения |
 
 Коды 403 и 429 формирует API Gateway до вызова Lambda, поэтому `requestId` приложения в них отсутствует.
 
@@ -365,5 +367,5 @@ npm install -q --no-audit --no-save --unsafe-perm --omit=dev
 - **Guardrails for Bedrock** — защита от prompt injection ограничена текстом системного промпта.
 - **Reranking и фильтрация по score** — все 5 извлечённых чанков уходят в модель без переоценки релевантности.
 - **История диалога** — каждый запрос независим, состояние между запросами не хранится.
-- **`src/http/`** — пустой каталог-заготовка под общие HTTP-хелперы (сейчас `jsonResponse` живёт приватно в хендлере).
+- **`src/http/`** — пока содержит только `upstream-errors.ts` (классификация ошибок Bedrock); `jsonResponse` по-прежнему живёт приватно в хендлере.
 - **README** отсутствует; описание проекта есть только в `Description` шаблона SAM.
