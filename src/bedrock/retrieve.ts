@@ -54,22 +54,33 @@ function mapRetrievalResult(
     return chunk;
   }
 
+// Bedrock adds the document URI to every chunk's metadata under this key,
+// independent of the data source type.
+const SOURCE_URI_METADATA_KEY = "x-amz-bedrock-kb-source-uri";
+
 function extractSourceUri(
   result: KnowledgeBaseRetrievalResult,
 ): string | undefined {
   const location = result.location;
 
-  if (!location) {
-    return undefined;
+  const fromLocation =
+    location?.s3Location?.uri ??
+    location?.webLocation?.url ??
+    location?.confluenceLocation?.url ??
+    location?.sharePointLocation?.url ??
+    location?.salesforceLocation?.url ??
+    location?.oneDriveLocation?.url ??
+    location?.googleDriveLocation?.url ??
+    location?.kendraDocumentLocation?.uri ??
+    location?.customDocumentLocation?.id;
+
+  if (fromLocation) {
+    return fromLocation;
   }
 
-  if (location.type === "S3" && location.s3Location?.uri) {
-    return location.s3Location.uri;
-  }
+  const fromMetadata = result.metadata?.[SOURCE_URI_METADATA_KEY];
 
-  if (location.type === "WEB" && location.webLocation?.url) {
-    return location.webLocation.url;
-  }
-
-  return undefined;
+  return typeof fromMetadata === "string" && fromMetadata.length > 0
+    ? fromMetadata
+    : undefined;
 }
