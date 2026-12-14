@@ -57,7 +57,7 @@ Dev: `typescript`, `vitest`, `@types/node`, `@types/aws-lambda`.
 │   │   ├── converse.ts      # вызов модели
 │   │   └── prompts.ts       # системный промпт
 │   ├── config/env.ts        # чтение и проверка переменных окружения
-│   └── http/                # пусто — зарезервировано под HTTP-хелперы
+│   └── http/upstream-errors.ts  # классификация ошибок Bedrock → 429 / 503
 ├── tests/                   # юнит-тесты Vitest (без обращений к AWS)
 └── vitest.config.ts         # тестовые переменные окружения для src/config/env.ts
 ```
